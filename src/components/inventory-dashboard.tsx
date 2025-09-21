@@ -1,29 +1,46 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import type { InventoryItem } from '@/lib/types';
+import type { InventoryItem, ItemType } from '@/lib/types';
 import { InventoryTable } from './inventory-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Wifi, WifiOff, Package, Search, Rss } from 'lucide-react';
+import { WifiOff, Package, Search, Rss } from 'lucide-react';
 import { Toaster } from '@/components/ui/toaster';
 import { useToast } from '@/hooks/use-toast';
 
-const MOCK_DATA: InventoryItem[] = [
-  { uid: '4A F3 11 8B', timeIn: new Date(Date.now() - 7200000), timeOut: new Date(Date.now() - 3600000), timeTaken: 3600000, status: 'Checked Out' },
-  { uid: 'B3 4C 89 A1', timeIn: new Date(Date.now() - 1200000), timeOut: null, timeTaken: null, status: 'Checked In' },
-  { uid: 'D7 6E 2A 9F', timeIn: new Date(Date.now() - 86400000), timeOut: new Date(Date.now() - 86300000), timeTaken: 100000, status: 'Checked Out' },
-  { uid: 'E1 9A 3B 7C', timeIn: new Date(Date.now() - 43200000), timeOut: null, timeTaken: null, status: 'Checked In' },
+const ITEM_RATES: Record<ItemType, number> = {
+  'Forklift': 12.50,
+  '3D Printer': 7.50,
+  'Unknown': 0,
+};
+
+const UID_TO_ITEM_TYPE: Record<string, ItemType> = {
+  '4A F3 11 8B': 'Forklift',
+  'B3 4C 89 A1': '3D Printer',
+  'D7 6E 2A 9F': 'Forklift',
+  'E1 9A 3B 7C': '3D Printer',
+};
+
+const getInitialData = (): InventoryItem[] => [
+    { uid: '4A F3 11 8B', itemType: 'Forklift', timeIn: new Date(Date.now() - 7200000), timeOut: new Date(Date.now() - 3600000), timeTaken: 3600000, status: 'Checked Out', cost: 12.50 },
+    { uid: 'B3 4C 89 A1', itemType: '3D Printer', timeIn: new Date(Date.now() - 1200000), timeOut: null, timeTaken: null, status: 'Checked In', cost: null },
+    { uid: 'D7 6E 2A 9F', itemType: 'Forklift', timeIn: new Date(Date.now() - 86400000), timeOut: new Date(Date.now() - 86300000), timeTaken: 100000, status: 'Checked Out', cost: 0.35 },
+    { uid: 'E1 9A 3B 7C', itemType: '3D Printer', timeIn: new Date(Date.now() - 43200000), timeOut: null, timeTaken: null, status: 'Checked In', cost: null },
 ];
 
 
 export function InventoryDashboard() {
-  const [inventory, setInventory] = useState<InventoryItem[]>(MOCK_DATA);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [port, setPort] = useState<SerialPort | null>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    setInventory(getInitialData());
+  }, []);
 
   const handleConnect = async () => {
     if (port) {
@@ -95,24 +112,30 @@ export function InventoryDashboard() {
         const item = updatedInventory[existingItemIndex];
         const timeOut = new Date();
         const timeTakenMs = timeOut.getTime() - item.timeIn.getTime();
+        const hoursTaken = timeTakenMs / (1000 * 60 * 60);
+        const cost = hoursTaken * ITEM_RATES[item.itemType];
         
         updatedInventory[existingItemIndex] = {
           ...item,
           timeOut,
           status: 'Checked Out',
           timeTaken: timeTakenMs,
+          cost,
         };
         toast({ title: 'Item Checked Out', description: `UID: ${uid}` });
         return updatedInventory;
       } else {
+        const itemType = UID_TO_ITEM_TYPE[uid] || 'Unknown';
         const newItem: InventoryItem = {
           uid,
+          itemType,
           timeIn: new Date(),
           timeOut: null,
           timeTaken: null,
           status: 'Checked In',
+          cost: null,
         };
-        toast({ title: 'Item Checked In', description: `UID: ${uid}` });
+        toast({ title: 'Item Checked In', description: `${itemType}: ${uid}` });
         return [newItem, ...prevInventory];
       }
     });
@@ -129,7 +152,10 @@ export function InventoryDashboard() {
   
   const filteredData = useMemo(() => {
     if (!searchTerm) return inventory;
-    return inventory.filter(item => item.uid.toLowerCase().includes(searchTerm.toLowerCase()));
+    return inventory.filter(item => 
+      item.uid.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.itemType.toLowerCase().includes(searchTerm.toLowerCase())
+    );
   }, [inventory, searchTerm]);
 
   return (
@@ -150,6 +176,7 @@ export function InventoryDashboard() {
             <span className="font-semibold">{isConnected ? 'System Online' : 'Offline'}</span>
           </div>
           <Button onClick={handleConnect} variant={isConnected ? 'outline' : 'default'}>
+            {isConnected ? <WifiOff /> : <Rss />}
             {isConnected ? 'Disconnect' : 'Connect to Arduino'}
           </Button>
         </div>
@@ -171,7 +198,7 @@ export function InventoryDashboard() {
           <div className="relative">
              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input 
-              placeholder="Search by UID..."
+              placeholder="Search by UID or Item Type..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-8 w-full md:w-1/3"

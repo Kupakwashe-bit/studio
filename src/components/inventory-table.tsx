@@ -2,11 +2,12 @@
 
 import { useState, useMemo, ReactNode } from 'react';
 import type { InventoryItem } from '@/lib/types';
-import { formatDate, formatDuration } from '@/lib/utils';
+import { formatDate, formatDuration, formatCost } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from '@/components/ui/badge';
 import { ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Forklift, Printer } from 'lucide-react';
 
 type SortKey = keyof InventoryItem | 'timeTaken';
 
@@ -25,14 +26,9 @@ export function InventoryTable({ data }: InventoryTableProps) {
         const order = direction === 'ascending' ? 1 : -1;
 
         let valA: any, valB: any;
-
-        if (key === 'timeTaken') {
-            valA = a.timeOut ? a.timeOut.getTime() - a.timeIn.getTime() : null;
-            valB = b.timeOut ? b.timeOut.getTime() - b.timeIn.getTime() : null;
-        } else {
-            valA = a[key as keyof InventoryItem];
-            valB = b[key as keyof InventoryItem];
-        }
+        
+        valA = a[key as keyof InventoryItem];
+        valB = b[key as keyof InventoryItem];
 
         if (valA === null) return 1 * order;
         if (valB === null) return -1 * order;
@@ -54,8 +50,8 @@ export function InventoryTable({ data }: InventoryTableProps) {
     setSortConfig({ key, direction });
   };
 
-  const SortableHeader = ({ headerKey, children }: { headerKey: SortKey; children: ReactNode }) => (
-    <TableHead>
+  const SortableHeader = ({ headerKey, children, className }: { headerKey: SortKey; children: ReactNode, className?: string }) => (
+    <TableHead className={className}>
         <Button variant="ghost" onClick={() => requestSort(headerKey)} className="px-2 py-1 h-auto">
             {children}
             {sortConfig?.key === headerKey ? (
@@ -77,30 +73,40 @@ export function InventoryTable({ data }: InventoryTableProps) {
         <TableHeader>
           <TableRow>
             <SortableHeader headerKey="uid">UID</SortableHeader>
+            <SortableHeader headerKey="itemType">Item</SortableHeader>
             <SortableHeader headerKey="status">Status</SortableHeader>
             <SortableHeader headerKey="timeIn">Time In</SortableHeader>
             <SortableHeader headerKey="timeOut">Time Out</SortableHeader>
             <SortableHeader headerKey="timeTaken">Time Taken</SortableHeader>
+            <SortableHeader headerKey="cost" className="text-right">Cost</SortableHeader>
           </TableRow>
         </TableHeader>
         <TableBody>
           {sortedData.length > 0 ? (
-            sortedData.map((item) => (
-              <TableRow key={item.uid + item.timeIn.toISOString()}>
+            sortedData.map((item, index) => (
+              <TableRow key={item.uid + item.timeIn.toISOString() + index}>
                 <TableCell className="font-medium font-code">{item.uid}</TableCell>
                 <TableCell>
-                  <Badge variant={item.status === 'Checked In' ? 'default' : 'secondary'} className="bg-primary/80">
+                  <div className="flex items-center gap-2">
+                    {item.itemType === 'Forklift' && <Forklift className="h-5 w-5 text-muted-foreground" />}
+                    {item.itemType === '3D Printer' && <Printer className="h-5 w-5 text-muted-foreground" />}
+                    {item.itemType}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={item.status === 'Checked In' ? 'default' : 'secondary'} className={item.status === 'Checked In' ? 'bg-green-600/80' : 'bg-amber-600/80'}>
                     {item.status}
                   </Badge>
                 </TableCell>
                 <TableCell>{formatDate(item.timeIn)}</TableCell>
                 <TableCell>{formatDate(item.timeOut)}</TableCell>
                 <TableCell>{formatDuration(item.timeTaken)}</TableCell>
+                <TableCell className="text-right font-medium">{formatCost(item.cost)}</TableCell>
               </TableRow>
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={5} className="h-24 text-center">
+              <TableCell colSpan={7} className="h-24 text-center">
                 No inventory logs found.
               </TableCell>
             </TableRow>

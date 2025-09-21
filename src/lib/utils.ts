@@ -35,3 +35,10 @@ export function formatDate(date: Date | null): string {
       minute: '2-digit',
     });
 }
+
+export function formatCost(cost: number | null): string {
+  if (cost === null) {
+    return '—';
+  }
+  return `$${cost.toFixed(2)}`;
+}
