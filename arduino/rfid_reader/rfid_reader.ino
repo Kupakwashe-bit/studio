@@ -1,66 +1,107 @@
 /*
- * This sketch reads RFID tags using an MFRC522 module and sends the UID
- * over the serial port to the web application.
+ * MFRC522 - RFID Reader with I2C LCD
  *
- * Connections for Arduino Uno:
+ * This sketch reads RFID tags using an MFRC522 module, sends the UID over the serial port,
+ * and displays access status on an I2C LCD.
+ *
+ * MFRC522 Pinout:
  * MFRC522      Arduino Uno
- * **************************
- * SDA (SS)     Pin 10
- * SCK          Pin 13
- * MOSI         Pin 11
- * MISO         Pin 12
- * IRQ          Not connected
+ * -------------------------
+ * RST/Reset    9
+ * SDA/SS       10
+ * MOSI         11
+ * MISO         12
+ * SCK          13
  * GND          GND
- * RST          Pin 9
  * 3.3V         3.3V
+ * 
+ * I2C LCD Pinout:
+ * LCD          Arduino Uno
+ * -------------------------
+ * GND          GND
+ * VCC          5V
+ * SDA          A4
+ * SCL          A5
  */
 
 #include <SPI.h>
 #include <MFRC522.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
 
-#define SS_PIN 10
 #define RST_PIN 9
+#define SS_PIN 10
 
-MFRC522 mfrc522(SS_PIN, RST_PIN); // Create MFRC522 instance
+MFRC522 mfrc522(SS_PIN, RST_PIN);
+LiquidCrystal_I2C lcd(0x27, 16, 2); // Set the LCD address to 0x27 for a 16 chars and 2 line display
+
+// These are the known UIDs from the web application
+String knownUids[] = {"4A F3 11 8B", "B3 4C 89 A1", "D7 6E 2A 9F", "E1 9A 3B 7C"};
+int numKnownUids = sizeof(knownUids) / sizeof(knownUids[0]);
 
 void setup() {
-  Serial.begin(9600); // Initialize serial communications with the PC
-  while (!Serial);    // Do nothing if no serial port is opened
+  Serial.begin(9600);
+  while (!Serial) {
+    ; // wait for serial port to connect.
+  }
+  SPI.begin();
+  mfrc522.PCD_Init();
 
-  SPI.begin();      // Init SPI bus
-  mfrc522.PCD_Init(); // Init MFRC522 card
-
-  Serial.println("System Online"); // Signal to the web app that the system is ready
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("System Online");
+  Serial.println("System Online");
 }
 
 void loop() {
   // Look for new cards
-  if ( ! mfrc522.PICC_IsNewCardPresent()) {
+  if (!mfrc522.PICC_IsNewCardPresent() || !mfrc522.PICC_ReadCardSerial()) {
+    delay(50);
     return;
   }
 
-  // Select one of the cards
-  if ( ! mfrc522.PICC_ReadCardSerial()) {
-    return;
-  }
-
-  // Dump the UID to the serial port
+  // Read UID
   String uidString = "";
   for (byte i = 0; i < mfrc522.uid.size; i++) {
     uidString += (mfrc522.uid.uidByte[i] < 0x10 ? " 0" : " ");
     uidString += String(mfrc522.uid.uidByte[i], HEX);
   }
   uidString.toUpperCase();
-  uidString.trim(); // Remove leading space
+  uidString.trim();
 
+  // Send UID over serial
   Serial.println(uidString);
+
+  // Check if UID is known
+  bool isKnown = false;
+  for (int i = 0; i < numKnownUids; i++) {
+    if (uidString.equals(knownUids[i])) {
+      isKnown = true;
+      break;
+    }
+  }
+
+  // Display message on LCD
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  if (isKnown) {
+    lcd.print("Access Granted");
+  } else {
+    lcd.print("Access Denied");
+  }
+  
+  lcd.setCursor(0,1);
+  lcd.print(uidString);
+
+  delay(2000); // Display message for 2 seconds
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("System Online");
+
 
   // Halt PICC
   mfrc522.PICC_HaltA();
-
   // Stop encryption on PCD
   mfrc522.PCD_StopCrypto1();
-
-  // Give the reader a short break to avoid spamming
-  delay(1000);
 }
