@@ -44,25 +44,54 @@ export function InventoryDashboard() {
   }, []);
 
   const handleConnect = async () => {
-    if (port) {
-      await port.close();
-      return;
+    if (isConnected && port) {
+        // This is a disconnect request
+        try {
+            // We need a local variable to hold the reader, so we can cancel it.
+            const reader = port.readable?.getReader();
+            if (reader) {
+                await reader.cancel(); // This will cause the read loop to exit.
+            }
+            // The readFromPort function will handle closing the port.
+        } catch (error) {
+            console.error("Error during disconnect:", error);
+            // Force reset state even if there's an error.
+            setPort(null);
+            setIsConnected(false);
+        }
+        return;
     }
+
     try {
-      const serialPort = await navigator.serial.requestPort();
-      await serialPort.open({ baudRate: 9600 });
-      setPort(serialPort);
-    } catch (error) {
-      console.error("There was an error opening the serial port:", error);
-      toast({
-        variant: "destructive",
-        title: "Connection Error",
-        description: "Failed to connect to the serial device. Please ensure it's plugged in and not in use by another program.",
-      });
+        const serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 9600 });
+        setPort(serialPort);
+    } catch (error: any) {
+        console.error("There was an error opening the serial port:", error);
+        let description = "Failed to connect to the serial device. Please ensure it's plugged in and not in use by another program.";
+        if (error.name === 'NotFoundError') {
+            description = "No serial port selected. Please pick a port from the list to connect.";
+        } else if (error.name === 'InvalidStateError') {
+            description = "The port is already open. You might need to disconnect first or refresh the page.";
+        } else if (error.name === 'SecurityError') {
+            description = "Access to the serial port was denied. Please ensure you have the necessary permissions.";
+        }
+        toast({
+            variant: "destructive",
+            title: "Connection Error",
+            description: description,
+        });
     }
   };
 
   const readFromPort = useCallback(async (currentPort: SerialPort) => {
+    if (!currentPort.readable) {
+        console.error("Port is not readable.");
+        setPort(null);
+        setIsConnected(false);
+        return;
+    }
+    
     setIsConnected(true);
     const textDecoder = new TextDecoderStream();
     const readableStreamClosed = currentPort.readable.pipeTo(textDecoder.writable);
@@ -73,8 +102,7 @@ export function InventoryDashboard() {
       while (true) {
         const { value, done } = await reader.read();
         if (done) {
-          reader.releaseLock();
-          break;
+          break; // The reader has been cancelled.
         }
         lineBuffer += value;
         const lines = lineBuffer.split('\n');
@@ -84,14 +112,26 @@ export function InventoryDashboard() {
           processSerialData(line.trim());
         }
       }
-    } catch (error) {
-      console.error("Error reading from serial port:", error);
+    } catch (error: any) {
+       // Ignore abort errors which are expected on disconnect
+       if (error.name !== 'AbortError') {
+        console.error("Error reading from serial port:", error);
+       }
     } finally {
-        setIsConnected(false);
+        reader.releaseLock();
+        // The stream is now closed, let's close the port.
+        await readableStreamClosed.catch(() => {}); // Suppress errors on closing.
+        if (currentPort.readable) {
+          await currentPort.close();
+        }
         setPort(null);
-        await readableStreamClosed.catch(() => {});
+        setIsConnected(false);
+        toast({
+          title: "System Disconnected",
+          description: "Connection to the Arduino has been closed.",
+        });
     }
-  }, []);
+  }, [toast]);
   
   const processSerialData = (data: string) => {
     if (!data) return;
@@ -143,10 +183,10 @@ export function InventoryDashboard() {
   };
 
   useEffect(() => {
-    if (port) {
+    if (port && !isConnected) {
       readFromPort(port);
     }
-  }, [port, readFromPort]);
+  }, [port, isConnected, readFromPort]);
 
 
   const activeItems = useMemo(() => inventory.filter(item => item.status === 'Checked In').length, [inventory]);
