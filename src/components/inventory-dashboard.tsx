@@ -1,0 +1,186 @@
+"use client";
+
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import type { InventoryItem } from '@/lib/types';
+import { InventoryTable } from './inventory-table';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Wifi, WifiOff, Package, Search, Rss } from 'lucide-react';
+import { Toaster } from '@/components/ui/toaster';
+import { useToast } from '@/hooks/use-toast';
+
+const MOCK_DATA: InventoryItem[] = [
+  { uid: '4A F3 11 8B', timeIn: new Date(Date.now() - 7200000), timeOut: new Date(Date.now() - 3600000), timeTaken: 3600000, status: 'Checked Out' },
+  { uid: 'B3 4C 89 A1', timeIn: new Date(Date.now() - 1200000), timeOut: null, timeTaken: null, status: 'Checked In' },
+  { uid: 'D7 6E 2A 9F', timeIn: new Date(Date.now() - 86400000), timeOut: new Date(Date.now() - 86300000), timeTaken: 100000, status: 'Checked Out' },
+  { uid: 'E1 9A 3B 7C', timeIn: new Date(Date.now() - 43200000), timeOut: null, timeTaken: null, status: 'Checked In' },
+];
+
+
+export function InventoryDashboard() {
+  const [inventory, setInventory] = useState<InventoryItem[]>(MOCK_DATA);
+  const [isConnected, setIsConnected] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [port, setPort] = useState<SerialPort | null>(null);
+  const { toast } = useToast();
+
+  const handleConnect = async () => {
+    if (port) {
+      await port.close();
+      return;
+    }
+    try {
+      const serialPort = await navigator.serial.requestPort();
+      await serialPort.open({ baudRate: 9600 });
+      setPort(serialPort);
+    } catch (error) {
+      console.error("There was an error opening the serial port:", error);
+      toast({
+        variant: "destructive",
+        title: "Connection Error",
+        description: "Failed to connect to the serial device. Please ensure it's plugged in and not in use by another program.",
+      });
+    }
+  };
+
+  const readFromPort = useCallback(async (currentPort: SerialPort) => {
+    setIsConnected(true);
+    const textDecoder = new TextDecoderStream();
+    const readableStreamClosed = currentPort.readable.pipeTo(textDecoder.writable);
+    const reader = textDecoder.readable.getReader();
+    let lineBuffer = '';
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          reader.releaseLock();
+          break;
+        }
+        lineBuffer += value;
+        const lines = lineBuffer.split('\n');
+        lineBuffer = lines.pop() || '';
+
+        for (const line of lines) {
+          processSerialData(line.trim());
+        }
+      }
+    } catch (error) {
+      console.error("Error reading from serial port:", error);
+    } finally {
+        setIsConnected(false);
+        setPort(null);
+        await readableStreamClosed.catch(() => {});
+    }
+  }, []);
+  
+  const processSerialData = (data: string) => {
+    if (!data) return;
+
+    if (data === "System Online") {
+      toast({
+        title: "System Connected",
+        description: "Arduino is online and ready to scan.",
+      });
+      return;
+    }
+    
+    const uid = data;
+    setInventory(prevInventory => {
+      const existingItemIndex = prevInventory.findIndex(item => item.uid === uid && item.status === 'Checked In');
+
+      if (existingItemIndex !== -1) {
+        const updatedInventory = [...prevInventory];
+        const item = updatedInventory[existingItemIndex];
+        const timeOut = new Date();
+        const timeTakenMs = timeOut.getTime() - item.timeIn.getTime();
+        
+        updatedInventory[existingItemIndex] = {
+          ...item,
+          timeOut,
+          status: 'Checked Out',
+          timeTaken: timeTakenMs,
+        };
+        toast({ title: 'Item Checked Out', description: `UID: ${uid}` });
+        return updatedInventory;
+      } else {
+        const newItem: InventoryItem = {
+          uid,
+          timeIn: new Date(),
+          timeOut: null,
+          timeTaken: null,
+          status: 'Checked In',
+        };
+        toast({ title: 'Item Checked In', description: `UID: ${uid}` });
+        return [newItem, ...prevInventory];
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (port) {
+      readFromPort(port);
+    }
+  }, [port, readFromPort]);
+
+
+  const activeItems = useMemo(() => inventory.filter(item => item.status === 'Checked In').length, [inventory]);
+  
+  const filteredData = useMemo(() => {
+    if (!searchTerm) return inventory;
+    return inventory.filter(item => item.uid.toLowerCase().includes(searchTerm.toLowerCase()));
+  }, [inventory, searchTerm]);
+
+  return (
+    <>
+    <Toaster />
+    <div className="flex flex-col min-h-screen bg-background text-foreground">
+      <header className="flex items-center justify-between p-4 border-b sticky top-0 bg-background/95 backdrop-blur z-10">
+        <div className="flex items-center gap-3">
+            <Rss className="h-8 w-8 text-primary"/>
+            <h1 className="text-2xl font-bold font-headline text-primary">RFID Inventory Tracker</h1>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-3 w-3">
+              {isConnected && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>}
+              <span className={`relative inline-flex rounded-full h-3 w-3 ${isConnected ? 'bg-accent' : 'bg-destructive'}`}></span>
+            </span>
+            <span className="font-semibold">{isConnected ? 'System Online' : 'Offline'}</span>
+          </div>
+          <Button onClick={handleConnect} variant={isConnected ? 'outline' : 'default'}>
+            {isConnected ? 'Disconnect' : 'Connect to Arduino'}
+          </Button>
+        </div>
+      </header>
+      <main className="flex-1 p-4 md:p-6 lg:p-8 space-y-6">
+        <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Active Items</CardTitle>
+              <Package className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{activeItems}</div>
+              <p className="text-xs text-muted-foreground">Items currently checked in</p>
+            </CardContent>
+          </Card>
+        </div>
+        <div className="space-y-4">
+          <div className="relative">
+             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input 
+              placeholder="Search by UID..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-8 w-full md:w-1/3"
+            />
+          </div>
+          <InventoryTable data={filteredData} />
+        </div>
+      </main>
+    </div>
+    </>
+  );
+}
