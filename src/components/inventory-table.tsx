@@ -5,9 +5,7 @@ import type { InventoryItem } from '@/lib/types';
 import { formatDate, formatDuration, formatCost } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Badge } from '@/components/ui/badge';
 import { ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
-import { Forklift, Printer } from 'lucide-react';
 
 type SortKey = keyof InventoryItem | 'timeTaken';
 
@@ -16,7 +14,7 @@ interface InventoryTableProps {
 }
 
 export function InventoryTable({ data }: InventoryTableProps) {
-  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: 'ascending' | 'descending' } | null>({ key: 'timeIn', direction: 'descending' });
+  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: 'ascending' | 'descending' } | null>({ key: 'timeOut', direction: 'descending' });
 
   const sortedData = useMemo(() => {
     let sortableItems = [...data];
@@ -72,33 +70,15 @@ export function InventoryTable({ data }: InventoryTableProps) {
       <Table>
         <TableHeader>
           <TableRow>
-            <SortableHeader headerKey="uid">UID</SortableHeader>
-            <SortableHeader headerKey="itemType">Item</SortableHeader>
-            <SortableHeader headerKey="status">Status</SortableHeader>
-            <SortableHeader headerKey="timeIn">Time In</SortableHeader>
-            <SortableHeader headerKey="timeOut">Time Out</SortableHeader>
+            <SortableHeader headerKey="timeOut">Time Returned</SortableHeader>
             <SortableHeader headerKey="timeTaken">Time Taken</SortableHeader>
-            <SortableHeader headerKey="cost" className="text-right">Cost</SortableHeader>
+            <SortableHeader headerKey="cost" className="text-right">Total Cost</SortableHeader>
           </TableRow>
         </TableHeader>
         <TableBody>
           {sortedData.length > 0 ? (
             sortedData.map((item, index) => (
               <TableRow key={item.uid + item.timeIn.toISOString() + index}>
-                <TableCell className="font-medium font-code">{item.uid}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    {item.itemType === 'Forklift' && <Forklift className="h-5 w-5 text-muted-foreground" />}
-                    {item.itemType === '3D Printer' && <Printer className="h-5 w-5 text-muted-foreground" />}
-                    {item.itemType}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={item.status === 'Checked In' ? 'default' : 'secondary'} className={item.status === 'Checked In' ? 'bg-green-600/80' : 'bg-amber-600/80'}>
-                    {item.status}
-                  </Badge>
-                </TableCell>
-                <TableCell>{formatDate(item.timeIn)}</TableCell>
                 <TableCell>{formatDate(item.timeOut)}</TableCell>
                 <TableCell>{formatDuration(item.timeTaken)}</TableCell>
                 <TableCell className="text-right font-medium">{formatCost(item.cost)}</TableCell>
@@ -106,7 +86,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={7} className="h-24 text-center">
+              <TableCell colSpan={3} className="h-24 text-center">
                 No inventory logs found.
               </TableCell>
             </TableRow>
