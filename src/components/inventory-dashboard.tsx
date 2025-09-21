@@ -21,6 +21,7 @@ const UID_TO_ITEM_TYPE: Record<string, ItemType> = {
   'B3 4C 89 A1': '3D Printer',
   'D7 6E 2A 9F': 'Forklift',
   'E1 9A 3B 7C': '3D Printer',
+  '53 23 02 56': '3D Printer',
 };
 
 const getInitialData = (): InventoryItem[] => [
