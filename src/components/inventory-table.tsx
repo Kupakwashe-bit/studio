@@ -70,6 +70,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
       <Table>
         <TableHeader>
           <TableRow>
+            <SortableHeader headerKey="uid">UID</SortableHeader>
             <SortableHeader headerKey="timeOut">Time Returned</SortableHeader>
             <SortableHeader headerKey="timeTaken">Time Taken</SortableHeader>
             <SortableHeader headerKey="cost" className="text-right">Total Cost</SortableHeader>
@@ -79,6 +80,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
           {sortedData.length > 0 ? (
             sortedData.map((item, index) => (
               <TableRow key={item.uid + item.timeIn.toISOString() + index}>
+                <TableCell className="font-mono">{item.uid}</TableCell>
                 <TableCell>{formatDate(item.timeOut)}</TableCell>
                 <TableCell>{formatDuration(item.timeTaken)}</TableCell>
                 <TableCell className="text-right font-medium">{formatCost(item.cost)}</TableCell>
@@ -86,7 +88,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={3} className="h-24 text-center">
+              <TableCell colSpan={4} className="h-24 text-center">
                 No inventory logs found.
               </TableCell>
             </TableRow>
