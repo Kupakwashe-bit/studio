@@ -72,8 +72,8 @@ export function InventoryTable({ data }: InventoryTableProps) {
           <TableRow>
             <SortableHeader headerKey="uid">UID</SortableHeader>
             <SortableHeader headerKey="itemType">Item Type</SortableHeader>
-            <SortableHeader headerKey="timeOut">Time Returned</SortableHeader>
             <SortableHeader headerKey="timeTaken">Time Taken</SortableHeader>
+            <SortableHeader headerKey="timeOut">Time Returned</SortableHeader>
             <SortableHeader headerKey="cost" className="text-right">Total Cost</SortableHeader>
           </TableRow>
         </TableHeader>
@@ -83,8 +83,8 @@ export function InventoryTable({ data }: InventoryTableProps) {
               <TableRow key={item.uid + item.timeIn.toISOString() + index}>
                 <TableCell className="font-mono">{item.uid}</TableCell>
                 <TableCell>{item.itemType}</TableCell>
-                <TableCell>{formatDate(item.timeOut)}</TableCell>
                 <TableCell>{formatDuration(item.timeTaken)}</TableCell>
+                <TableCell>{formatDate(item.timeOut)}</TableCell>
                 <TableCell className="text-right font-medium">{formatCost(item.cost)}</TableCell>
               </TableRow>
             ))
